@@ -1,0 +1,22 @@
+# dependencies
+node_modules/
+
+# production/build
+dist/
+
+# local database
+prisma/dev.db
+prisma/dev.db-journal
+
+# environment variables (sensitive keys)
+.env
+
+# user uploads, logs, and generated files
+uploads/
+
+# Private runtime state (webhooks, push subscriptions, generated .liq, emails)
+runtime/
+*.db
+*.db-journal
+.env.*
+!.env.example

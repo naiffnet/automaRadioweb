@@ -1,0 +1,439 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  // SQLite path from the environment (relative paths resolve from this folder).
+  // Migration to PostgreSQL + RLS: PLANO_IMPLEMENTACAO Fase 1.
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────
+// USERS & AUTH
+// ─────────────────────────────────────────────────────
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      String   @default("OPERATOR")
+  avatar    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  radioMemberships RadioMember[]
+  refreshTokens    RefreshToken[]
+  orgMemberships   OrgMember[]
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+// ─────────────────────────────────────────────────────
+// ORGANIZATIONS & NETWORKS
+// ─────────────────────────────────────────────────────
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  logo      String?
+  plan      String   @default("ENTERPRISE")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members OrgMember[]
+  radios  Radio[]
+}
+
+model OrgMember {
+  id             String       @id @default(cuid())
+  userId         String
+  organizationId String
+  role           String       @default("ADMIN") // OWNER, ADMIN, MEMBER
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+}
+
+// ─────────────────────────────────────────────────────
+// RADIO / STATION
+// ─────────────────────────────────────────────────────
+
+model Radio {
+  id          String      @id @default(cuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  name        String
+  slug        String      @unique
+  description String?
+  logo        String?
+  website     String?
+  plan        String      @default("STARTER")
+  isActive    Boolean     @default(true)
+  primaryColor String     @default("#3b82f6")
+  domain       String?    @unique
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  // Stream configuration (passwords encrypted at rest via AES-256-GCM)
+  streamHost     String?
+  streamPort     Int?
+  streamMount    String?
+  streamPassword String?
+  streamBitrate  Int     @default(128)
+
+  members      RadioMember[]
+  tracks       Track[]
+  playlists    Playlist[]
+  programs     Program[]
+  adSpots      AdSpot[]
+  advertisers  Advertiser[]
+  listeners    ListenerSession[]
+  playHistory  PlayHistory[]
+  messages     Message[]
+  notifications PushNotification[]
+  agents       Agent[]
+  asRunLogs    AsRunLog[]
+  clocks       Clock[]
+}
+
+model RadioMember {
+  id      String         @id @default(cuid())
+  userId  String
+  radioId String
+  role    String          @default("OPERATOR")
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  radio   Radio          @relation(fields: [radioId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, radioId])
+}
+
+// ─────────────────────────────────────────────────────
+// MUSIC LIBRARY & AUDIO ASSETS
+// ─────────────────────────────────────────────────────
+
+model Track {
+  id        String   @id @default(cuid())
+  radioId   String
+  radio     Radio    @relation(fields: [radioId], references: [id], onDelete: Cascade)
+
+  title     String
+  artist    String
+  album     String?
+  genre     String?
+  year      Int?
+  duration  Int      // in seconds
+  bpm       Float?
+  key       String?  // musical key (e.g. "Am", "C")
+  isrc      String?  // International Standard Recording Code (ECAD)
+  composers String?  // Compositor(es) separados por vírgula (ECAD)
+  performer String?  // Intérprete principal (ECAD)
+  recordLabel String? // Gravadora / selo
+  language  String?  // Idioma (pt-BR, en, es, ...)
+  energy    Float?   // 0.0 - 1.0 (AI-generated)
+  mood      String?  // calm, energetic, romantic, etc (AI-generated)
+  category  String   @default("MUSIC") // MUSIC, JINGLE, AD_SPOT, VOICE_OVER, NEWS, WEATHER, TIME_ANNOUNCEMENT, STATION_ID
+  
+  fileUrl      String
+  waveformUrl  String?
+  coverUrl     String?
+  fileSizeBytes Int?
+  mimeType     String?
+
+  // Audio Engineering Markers (ported from Eldoradio & broadcast standards)
+  cueInMs       Int       @default(0)
+  cueOutMs      Int?      // null = end of file
+  introMs       Int       @default(0) // time until vocal begins (ducking)
+  outroMs       Int       @default(0) // transition/fade window
+  hookStartMs   Int?
+  hookEndMs     Int?
+
+  // Loudness EBU R128 Profile
+  integratedLufs Float?   // e.g. -14.2 LUFS
+  truePeakDbfs   Float?   // e.g. -1.0 dBFS
+  lra            Float?   // Loudness Range (LU)
+  replayGainDb   Float?   // Compensatory gain in dB
+
+  tags      String   @default("")
+  isActive  Boolean  @default(true)
+  playCount Int      @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  playlistTracks PlaylistTrack[]
+  playHistory    PlayHistory[]
+  asRunLogs      AsRunLog[]
+}
+
+model Playlist {
+  id          String   @id @default(cuid())
+  radioId     String
+  radio       Radio    @relation(fields: [radioId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  coverUrl    String?
+  isAuto      Boolean  @default(false)
+  rules       String?    // JSON string for SQLite
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tracks PlaylistTrack[]
+}
+
+model PlaylistTrack {
+  id         String   @id @default(cuid())
+  playlistId String
+  trackId    String
+  position   Int
+  playlist   Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  track      Track    @relation(fields: [trackId], references: [id], onDelete: Cascade)
+
+  @@unique([playlistId, trackId])
+}
+
+// ─────────────────────────────────────────────────────
+// PROGRAMMING & CLOCKS
+// ─────────────────────────────────────────────────────
+
+model Program {
+  id          String   @id @default(cuid())
+  radioId     String
+  radio       Radio    @relation(fields: [radioId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  host        String?
+  category    String?
+  coverUrl    String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  schedules ProgramSchedule[]
+  asRunLogs AsRunLog[]
+}
+
+model ProgramSchedule {
+  id          String   @id @default(cuid())
+  programId   String
+  program     Program  @relation(fields: [programId], references: [id], onDelete: Cascade)
+  dayOfWeek   Int      // 0=Sunday, 1=Monday... 6=Saturday
+  startTime   String   // "HH:MM"
+  durationMin Int      // duration in minutes
+  isRecurrent Boolean  @default(true)
+}
+
+// Station Format Clocks (Standard 60-min broadcast format clock)
+model Clock {
+  id          String      @id @default(cuid())
+  radioId     String
+  radio       Radio       @relation(fields: [radioId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  color       String      @default("#3b82f6")
+  durationMin Int         @default(60)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  slots ClockSlot[]
+}
+
+model ClockSlot {
+  id            String   @id @default(cuid())
+  clockId       String
+  minuteOffset  Int      // 0 to 59
+  durationSec   Int      // Estimated duration
+  category      String   // MUSIC, JINGLE, AD_SPOT, NEWS, TIME_ANNOUNCEMENT, STATION_ID
+  criteria      String?  // JSON rules (genre, energy, mood, tempo)
+  priority      Int      @default(1)
+  isExactTiming Boolean  @default(false)
+  clock         Clock    @relation(fields: [clockId], references: [id], onDelete: Cascade)
+
+  @@index([clockId, minuteOffset])
+}
+
+// ─────────────────────────────────────────────────────
+// ADVERTISING
+// ─────────────────────────────────────────────────────
+
+model Advertiser {
+  id        String   @id @default(cuid())
+  radioId   String
+  radio     Radio    @relation(fields: [radioId], references: [id], onDelete: Cascade)
+  name      String
+  cnpj      String?
+  email     String?
+  phone     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  adSpots   AdSpot[]
+  asRunLogs AsRunLog[]
+}
+
+model AdSpot {
+  id           String     @id @default(cuid())
+  radioId      String
+  radio        Radio      @relation(fields: [radioId], references: [id], onDelete: Cascade)
+  advertiserId String
+  advertiser   Advertiser @relation(fields: [advertiserId], references: [id])
+  
+  name         String
+  audioUrl     String
+  durationSec  Int
+  
+  // Scheduling
+  timesPerHour Int       @default(1)
+  activeHours  String?   // JSON string for SQLite
+  startsAt     DateTime?
+  endsAt       DateTime?
+  isActive     Boolean   @default(true)
+  
+  // Stats
+  totalPlays   Int       @default(0)
+  completedPlays Int     @default(0)
+  
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+// ─────────────────────────────────────────────────────
+// PLAYOUT AGENTS (Cloud RaaS & Edge Studios)
+// ─────────────────────────────────────────────────────
+
+model Agent {
+  id                    String    @id @default(cuid())
+  radioId               String
+  radio                 Radio     @relation(fields: [radioId], references: [id], onDelete: Cascade)
+  name                  String
+  type                  String    @default("CLOUD_HEADLESS") // CLOUD_HEADLESS, STUDIO_EDGE, SIMULATOR
+  status                String    @default("OFFLINE") // ONLINE, OFFLINE, DEGRADED
+  version               String?
+  tokenHash             String    @unique
+  ipAddress             String?
+  uptimeSec             Int       @default(0)
+  cpuPercent            Float     @default(0.0)
+  memoryMb              Float     @default(0.0)
+  outputLatencyMs       Float     @default(0.0)
+  isOfflineBufferActive Boolean   @default(false)
+  lastHeartbeat         DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  asRunLogs AsRunLog[]
+}
+
+// ─────────────────────────────────────────────────────
+// AS-RUN LOG (Immutable Broadcast Ledger)
+// ─────────────────────────────────────────────────────
+
+model AsRunLog {
+  id             String      @id @default(cuid())
+  radioId        String
+  radio          Radio       @relation(fields: [radioId], references: [id], onDelete: Cascade)
+  trackId        String?
+  track          Track?      @relation(fields: [trackId], references: [id], onDelete: SetNull)
+  agentId        String?
+  agent          Agent?      @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  advertiserId   String?
+  advertiser     Advertiser? @relation(fields: [advertiserId], references: [id], onDelete: SetNull)
+  programId      String?
+  program        Program?    @relation(fields: [programId], references: [id], onDelete: SetNull)
+
+  title          String
+  artist         String
+  category       String      @default("MUSIC")
+  startedAt      DateTime
+  endedAt        DateTime
+  durationSec    Int
+  playedSec      Int
+  source         String      @default("AUTO_DJ") // AUTO_DJ, MANUAL, CLOCK, OVERLAY, FALLBACK
+  isReconciled   Boolean     @default(true)
+  rawMetadata    String?     // JSON debug payload
+  createdAt      DateTime    @default(now())
+
+  @@index([radioId, startedAt])
+  @@index([advertiserId, startedAt])
+}
+
+// ─────────────────────────────────────────────────────
+// ANALYTICS & LISTENER METRICS
+// ─────────────────────────────────────────────────────
+
+model ListenerSession {
+  id          String   @id @default(cuid())
+  radioId     String
+  radio       Radio    @relation(fields: [radioId], references: [id], onDelete: Cascade)
+  
+  sessionId   String
+  ipAddress   String?
+  country     String?
+  city        String?
+  region      String?
+  device      String?  // mobile, desktop, smart_speaker
+  browser     String?
+  os          String?
+  
+  connectedAt   DateTime @default(now())
+  disconnectedAt DateTime?
+  durationSec   Int?
+}
+
+model PlayHistory {
+  id        String   @id @default(cuid())
+  radioId   String
+  radio     Radio    @relation(fields: [radioId], references: [id], onDelete: Cascade)
+  trackId   String?
+  track     Track?   @relation(fields: [trackId], references: [id], onDelete: SetNull)
+  playedAt  DateTime @default(now())
+  durationSec Int?
+  source    String?  // manual, playlist, ai-suggestion, request
+}
+
+// ─────────────────────────────────────────────────────
+// MESSAGES & ENGAGEMENT
+// ─────────────────────────────────────────────────────
+
+model Message {
+  id        String      @id @default(cuid())
+  radioId   String
+  radio     Radio       @relation(fields: [radioId], references: [id], onDelete: Cascade)
+  
+  channel   String      // whatsapp, webchat, instagram
+  from      String      // phone number or user id
+  fromName  String?
+  content   String
+  type      String      @default("GENERAL")
+  isRead    Boolean     @default(false)
+  
+  // Music request
+  trackRequest String?
+  
+  createdAt DateTime @default(now())
+}
+
+model PushNotification {
+  id        String   @id @default(cuid())
+  radioId   String
+  radio     Radio    @relation(fields: [radioId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  url       String?
+  sentAt    DateTime?
+  sentCount Int      @default(0)
+  createdAt DateTime @default(now())
+}
