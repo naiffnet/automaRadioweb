@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <EldoradioBuildRoot>$(USERPROFILE)\.dotnet_build\Eldoradio\</EldoradioBuildRoot>
+    <BaseIntermediateOutputPath>$(EldoradioBuildRoot)obj\</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>$(EldoradioBuildRoot)obj\</MSBuildProjectExtensionsPath>
+    <BaseOutputPath>$(EldoradioBuildRoot)bin\</BaseOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj\**;bin\**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>
