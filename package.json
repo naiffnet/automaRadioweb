@@ -1,0 +1,40 @@
+{
+  "name": "radiohub-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RadioHub Unified Broadcast Ecosystem — Monorepo Architecture",
+  "workspaces": [
+    "packages/*",
+    "apps/web",
+    "apps/api"
+  ],
+  "scripts": {
+    "dev:web": "npm --prefix apps/web run dev",
+    "dev:api": "npm --prefix apps/api run dev",
+    "dev:infra": "powershell -ExecutionPolicy Bypass -File infra/scripts/dev-up.ps1",
+    "dev:infra:down": "powershell -ExecutionPolicy Bypass -File infra/scripts/dev-down.ps1",
+    "test:api": "npm --prefix apps/api test",
+    "test:playout": "python -m pytest services/playout-agent/tests/unit",
+    "test": "npm run test:api",
+    "typecheck:web": "npm --prefix apps/web run typecheck",
+    "typecheck:api": "npm --prefix apps/api run typecheck",
+    "typecheck": "npm run typecheck:api && npm run typecheck:web",
+    "build:contracts": "node apps/api/node_modules/typescript/bin/tsc -p packages/contracts/tsconfig.json",
+    "build:api": "npm --prefix apps/api run build",
+    "build:web": "npm --prefix apps/web run build",
+    "build": "npm run build:contracts && npm run build:api && npm run build:web"
+  },
+  "keywords": [
+    "radio",
+    "broadcast",
+    "playout",
+    "webrtc",
+    "icecast",
+    "liquidsoap",
+    "fastify",
+    "nextjs",
+    "flutter"
+  ],
+  "author": "RadioHub Team",
+  "license": "UNLICENSED"
+}

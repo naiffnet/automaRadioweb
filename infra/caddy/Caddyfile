@@ -1,0 +1,50 @@
+{
+    email admin@radiohub.fm
+    admin off
+}
+
+# ── RadioHub Main Domain (Web Studio, REST API, WebSockets) ──────────────────
+radio.{$DOMAIN} {
+    encode gzip zstd
+
+    # Realtime WebSocket Gateway
+    @websocket {
+        header Connection *Upgrade*
+        header Upgrade websocket
+        path /api/v1/realtime/ws*
+    }
+    reverse_proxy @websocket api:3001
+
+    # Metrics and detailed health are internal only (scrape from the Docker network).
+    @internal path /metrics /health /health/metrics /health/readiness
+    respond @internal 404
+
+    # REST API, liveness probe and public media
+    reverse_proxy /api/* api:3001
+    reverse_proxy /health/liveness api:3001
+
+    # Uploaded media only: never serve HTML/SVG/scripts from the app origin.
+    @unsafe_upload path_regexp unsafe ^/uploads/.*\.(html?|svg|js|mjs|xml|json)$
+    respond @unsafe_upload 404
+    reverse_proxy /uploads/* api:3001 {
+        header_down Content-Security-Policy "default-src 'none'; sandbox"
+    }
+
+    # Web Studio Dashboard & Web Listener PWA
+    reverse_proxy * web:3000
+
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+    }
+}
+
+# ── Icecast Audio Broadcast Stream Domain ────────────────────────────────────
+stream.{$DOMAIN} {
+    reverse_proxy icecast:8000 {
+        header_up Host {host}
+        header_up X-Real-IP {remote}
+    }
+}

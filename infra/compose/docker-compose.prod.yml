@@ -1,0 +1,150 @@
+version: '3.8'
+
+services:
+  # ── Caddy Reverse Proxy & Automated HTTPS ──────────────────────────────────
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      - DOMAIN=${DOMAIN:?defina DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3 QUIC
+    volumes:
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - web
+      - icecast
+    networks:
+      - radiohub_net
+
+  # ── RadioHub REST API & WebSocket Gateway ──────────────────────────────────
+  api:
+    build:
+      context: ../../
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+      # SQLite until Fase 1 (Postgres + RLS). Stored in the api_data volume.
+      - DATABASE_URL=file:/app/data/radiohub.db
+      - JWT_SECRET=${JWT_SECRET:?defina JWT_SECRET no .env}
+      - JWT_EXPIRES_IN=15m
+      - REFRESH_TOKEN_TTL_DAYS=30
+      - FRONTEND_URL=https://radio.${DOMAIN:-yourdomain.com}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:?defina ENCRYPTION_KEY no .env}
+    volumes:
+      - api_uploads:/app/uploads
+      - api_runtime:/app/runtime
+      - api_data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - radiohub_net
+
+  # ── Web Studio & Listener PWA (Next.js 15) ─────────────────────────────────
+  web:
+    build:
+      context: ../../
+      dockerfile: apps/web/Dockerfile
+      args:
+        - NEXT_PUBLIC_API_URL=https://radio.${DOMAIN:?defina DOMAIN}/api/v1
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_API_URL=https://radio.${DOMAIN:-yourdomain.com}
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - radiohub_net
+
+  # ── Playout Agent & Audio Engine (Python 3.13 / Liquidsoap) ────────────────
+  playout-agent:
+    build:
+      context: ../../services/playout-agent
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      - RADIOHUB_API_URL=http://api:3001
+      - RADIOHUB_STATION_ID=${STATION_ID:-default_station}
+      - RADIOHUB_AGENT_TOKEN=${AGENT_TOKEN}
+      - ICECAST_HOST=icecast
+      - ICECAST_PORT=8000
+      - ICECAST_PASSWORD=${ICECAST_SOURCE_PASSWORD:?defina ICECAST_SOURCE_PASSWORD}
+    volumes:
+      - agent_audio_cache:/app/storage
+    depends_on:
+      - api
+      - icecast
+    networks:
+      - radiohub_net
+
+  # ── Icecast 2.4 Audio Distribution Server ──────────────────────────────────
+  icecast:
+    image: pliablepixels/docker-icecast:latest
+    restart: unless-stopped
+    environment:
+      - ICECAST_SOURCE_PASSWORD=${ICECAST_SOURCE_PASSWORD:?defina ICECAST_SOURCE_PASSWORD}
+      - ICECAST_ADMIN_PASSWORD=${ICECAST_ADMIN_PASSWORD:?defina ICECAST_ADMIN_PASSWORD}
+      - ICECAST_RELAY_PASSWORD=${ICECAST_RELAY_PASSWORD:?defina ICECAST_RELAY_PASSWORD}
+    volumes:
+      - icecast_logs:/var/log/icecast2
+    networks:
+      - radiohub_net
+
+  # ── Production PostgreSQL 16 ───────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-radiohub}
+      - POSTGRES_USER=${POSTGRES_USER:-radiohub}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-radiohub}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - radiohub_net
+
+  # ── Redis 7 (Cache & PubSub) ───────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:?defina REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?defina REDIS_PASSWORD}", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - radiohub_net
+
+volumes:
+  caddy_data:
+  caddy_config:
+  postgres_data:
+  redis_data:
+  api_uploads:
+  api_runtime:
+  api_data:
+  agent_audio_cache:
+  icecast_logs:
+
+networks:
+  radiohub_net:
+    driver: bridge

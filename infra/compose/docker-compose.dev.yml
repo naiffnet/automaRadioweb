@@ -1,0 +1,108 @@
+version: '3.8'
+
+services:
+  # ─── PostgreSQL 16 (Primary Database) ──────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: radiohub-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-radiohub}
+      POSTGRES_USER: ${POSTGRES_USER:-radiohub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-radiohub_dev_secret}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-radiohub}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - radiohub-net
+
+  # ─── Redis 7 (Cache, Sessions, Presence) ──────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: radiohub-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - radiohub-net
+
+  # ─── NATS JetStream (Message Bus Control <-> Playout) ─────────────────────
+  nats:
+    image: nats:2.10-alpine
+    container_name: radiohub-nats
+    restart: unless-stopped
+    command: ["-js", "-m", "8222"]
+    ports:
+      - "127.0.0.1:4222:4222"   # NATS client port
+      - "127.0.0.1:8222:8222"   # HTTP monitoring port
+    volumes:
+      - natsdata:/data
+    networks:
+      - radiohub-net
+
+  # ─── MinIO (S3-Compatible Audio & Media Storage) ───────────────────────────
+  minio:
+    image: minio/minio:RELEASE.2024-05-10T01-41-38Z
+    container_name: radiohub-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-radiohub_minio_admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-radiohub_minio_secret}
+    ports:
+      - "127.0.0.1:9000:9000"   # S3 API port
+      - "127.0.0.1:9001:9001"   # Web Console UI port
+    volumes:
+      - miniodata:/data
+    networks:
+      - radiohub-net
+
+  # ─── Icecast 2.4 (Audio Streaming Server) ──────────────────────────────────
+  icecast:
+    image: infiniteproject/icecast:latest
+    container_name: radiohub-icecast
+    restart: unless-stopped
+    environment:
+      ICECAST_SOURCE_PASSWORD: ${ICECAST_SOURCE_PASSWORD:-radiohub_source_secret}
+      ICECAST_RELAY_PASSWORD: ${ICECAST_RELAY_PASSWORD:-radiohub_relay_secret}
+      ICECAST_ADMIN_PASSWORD: ${ICECAST_ADMIN_PASSWORD:-radiohub_admin_secret}
+      ICECAST_PASSWORD: ${ICECAST_PASSWORD:-radiohub_source_secret}
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - radiohub-net
+
+  # ─── Mailpit (Local SMTP Testing) ──────────────────────────────────────────
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: radiohub-mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"   # SMTP port
+      - "127.0.0.1:8025:8025"   # Web UI
+    networks:
+      - radiohub-net
+
+networks:
+  radiohub-net:
+    driver: bridge
+
+volumes:
+  pgdata:
+  redisdata:
+  natsdata:
+  miniodata:

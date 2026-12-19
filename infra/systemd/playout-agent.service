@@ -1,0 +1,19 @@
+[Unit]
+Description=RadioHub Playout Agent (Headless Broadcast Engine)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/radiohub/services/playout-agent
+Environment=PYTHONUNBUFFERED=1
+Environment=QT_QPA_PLATFORM=offscreen
+Environment=PLAYOUT_AOUT=dummy
+ExecStart=/opt/radiohub/services/playout-agent/.venv/bin/python run_watchdog.py --target main_headless.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

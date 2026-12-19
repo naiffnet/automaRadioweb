@@ -1,0 +1,69 @@
+# Node & Web
+node_modules/
+.next/
+dist/
+out/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Python & Audio Services
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.ruff_cache/
+.venv/
+env/
+venv/
+*.db
+*.sqlite
+media_cache.db
+
+# Flutter & Mobile
+apps/mobile/.dart_tool/
+apps/mobile/.flutter-plugins
+apps/mobile/.flutter-plugins-dependencies
+apps/mobile/build/
+apps/mobile/.idea/
+
+# .NET & Desktop
+apps/desktop/bin/
+apps/desktop/obj/
+
+# Secrets & Environment
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Logs & Temp
+logs/
+*.log
+npm-debug.log*
+tmp/
+temp/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Archive
+archive/
+
+
+# Modelos de voz e caches pesados (o app baixa os modelos que faltarem)
+*.onnx
+**/data/voices/*.bin
+**/data/cache/
+**/media_cache.db*
+*.db-wal
+*.db-shm
+
+# Gerados pelo Flutter
+**/flutter/ephemeral/
+# Python embutido (uv)
+.python/
