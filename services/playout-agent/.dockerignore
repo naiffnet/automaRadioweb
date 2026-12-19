@@ -1,0 +1,63 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+#                    MEDIAPLAYOUT - .dockerignore
+# ═══════════════════════════════════════════════════════════════════════════════
+# Arquivos que NÃO devem ser copiados para a imagem Docker
+
+# Git
+.git
+.gitignore
+
+# Python cache
+__pycache__
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.so
+
+# Virtual environments
+.env
+.venv
+env/
+venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Tests
+.pytest_cache/
+.coverage
+htmlcov/
+tests/
+*.test.py
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# Documentation
+docs/
+*.md
+!README.md
+
+# Agent/AI config (não necessário em produção)
+.agent/
+
+# Logs
+*.log
+logs/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Large media files
+*.mp3
+*.wav
+*.flac
+*.ogg
+*.m4a

@@ -1,0 +1,429 @@
+
+## 📋 Contexto e Diagnóstico
+
+### Estado Atual (Auditoria Code Guard)
+
+| Métrica | Resultado |
+|---------|-----------|
+| Arquivos Python em `src/` | ~80+ |
+| Violação de linhas | `backend.py` (703 linhas) e `streaming_service.py` (632 linhas) |
+| Erros de modularidade | 0 imports cruzados entre módulos |
+| Erros de sintaxe | 0 (apenas erros de permissão de `.pyc` — inofensivos) |
+| Módulos de negócio existentes | `core`, `news`, `ai_voice`, `scheduler`, `station` |
+| Arquivo de Spec | ❌ Não existe |
+| Cobertura de testes | Parcial — 33 arquivos em `tests/`, vários ignorados no `conftest.py` |
+
+### Diagnóstico Resumido
+
+O projeto está **a meio caminho da modularização**:
+- Os módulos de negócio (`src/modules/`) **existem mas são cascas** — o `CoreModule`, `NewsModule`, etc., existem mas apenas delegam para serviços antigos em `src/backend/services/`.
+- O `Backend.py` tem **703 linhas** (violação da regra de 600) e ainda instancia serviços diretamente em vez de consumi-los via `AppContext`.
+- O `streaming_service.py` tem **632 linhas** e precisa ser dividido.
+- A suíte de testes tem muitos arquivos `collect_ignore` (scripts manuais) misturados com testes reais.
+- **Não existe arquivo de Spec** descrevendo contratos de módulos, APIs públicas e invariantes do sistema.
+
+---
+
+## 🎯 Objetivo
+
+Executar 3 frentes em paralelo (uma por fase):
+
+1. **FASE 1 — Spec File** (`SPEC.md` + `src/spec/`): Documentar contratos formais de cada módulo.
+2. **FASE 2 — Modularização Completa**: Mover lógica de `backend/services` para dentro dos módulos. Quebrar `backend.py` e `streaming_service.py`.
+3. **FASE 3 — Suite de Testes**: Organizar e expandir testes para cobertura real de serviços.
+
+---
+
+## ❓ Perguntas Abertas (Para o Usuário)
+
+> [!IMPORTANT]
+> As respostas abaixo definem decisões técnicas críticas. Responda antes da execução.
+
+**P1. Prioridade de execução:**
+Você quer que as 3 fases rodem em sequência (Spec → Modularização → Testes) ou prefere que cada fase seja aprovada individualmente antes de continuar?
+
+**P2. Escopo do Spec:**
+O `SPEC.md` deve ser apenas interno (para IAs e devs) ou também servir como documentação pública da API (ex: para quem for integrar o app cliente WebSocket)?
+
+**P3. Sobre o `streaming_service.py` (632 linhas):**
+Este serviço gerencia Icecast + SRT + autenticação. Você prefere:
+- Quebrar em `icecast_service.py` + `srt_service.py` + `auth_service.py` (dentro de `src/backend/services/`), ou
+- Mover tudo para um módulo de negócio novo `streaming` em `src/modules/streaming/`?
+
+**P4. Sobre testes com hardware (VLC, áudio):**
+Os testes que dependem de hardware (VLC, dispositivos de áudio) devem ser marcados com `@pytest.mark.hardware` e ignorados no CI, ou você prefere que todos usem mocks?
+
+**P5. Conftest / Ambiente de testes:**
+O conftest atual tenta instanciar `Backend()` diretamente (o que exige VLC instalado). Posso refatorar o fixture `backend` para usar um `MockBackend`? Isso permite rodar todos os testes sem hardware.
+
+---
+
+## 🗂️ Proposed Changes (Plano Detalhado)
+
+---
+
+### FASE 1 — SPEC FILE
+
+#### Objetivo
+Criar um documento de especificação formal que serve como "contrato" do sistema. Qualquer IA ou desenvolvedor que ler este arquivo saberá exatamente o que cada módulo faz, quais são suas interfaces públicas, sinais, e invariantes.
+
+#### [NEW] `SPEC.md` (raiz do projeto)
+
+**Conteúdo:**
+```
+# MediaPlayout SPEC v1.0
+
+## Módulos de Negócio
+### Core
+- Responsabilidade: Reprodução de áudio (player principal, overlay, bed)
+- Serviços expostos via AppContext: play, pause, stop, load, seek, play_overlay, play_bed
+- Sinais: trackStarted(str), trackEnded(), overlayEnded(), positionChanged(int)
+- Invariante: O engine de áudio NUNCA deve ser acessado diretamente fora do CoreModule
+
+### News
+- Responsabilidade: Scraping, cache e normalização de notícias
+- Serviços: get_news(category), get_all_news(), update_cache(), delete_news(id)
+- Sinais: newsUpdated(), updateStarted(), updateFinished()
+- Invariante: Cache é atualizado a cada 30 minutos automaticamente
+
+### AI Voice
+- Responsabilidade: Síntese de voz TTS (Piper, Kokoro, Edge-TTS)
+- Serviços: synthesize(text, voice_id), get_voices(), set_speed(float)
+- Sinais: speechReady(path), speechFailed(error)
+
+### Scheduler
+- Responsabilidade: Agendamento de eventos programados por horário
+- Serviços: add_event(event), remove_event(id), get_events()
+- Sinais: eventTriggered(event_data)
+
+### Station
+- Responsabilidade: Perfil e configuração da rádio (nome, logo, dados)
+- Serviços: get_profile(), save_profile(data)
+
+## AppContext (Barramento de Serviços)
+...
+
+## EventBus (Comunicação Broadcast)
+...
+
+## Invariantes Globais
+- Nenhum arquivo > 600 linhas
+- Módulos não importam diretamente uns dos outros
+- Hardware (VLC, áudio) mockado em testes
+```
+
+#### [NEW] `src/spec/` — Specs por Módulo
+
+```
+src/spec/
+├── __init__.py
+├── protocols.py       # Todos os Protocols (contratos formais Python)
+├── events.py          # Catálogo de todos os sinais/eventos do sistema
+└── invariants.py      # Verificações de invariantes em runtime (opcional)
+```
+
+**`protocols.py` conterá:**
+```python
+from typing import Protocol, runtime_checkable, Dict, List, Callable
+
+@runtime_checkable
+class ModuleProtocol(Protocol):
+    @property
+    def name(self) -> str: ...
+    @property
+    def version(self) -> str: ...
+    def initialize(self, context) -> None: ...
+    def shutdown(self) -> None: ...
+    def get_services(self) -> Dict[str, Callable]: ...
+
+@runtime_checkable
+class AudioProvider(Protocol):
+    def get_audio_path(self) -> str: ...
+    def get_duration_ms(self) -> int: ...
+
+@runtime_checkable
+class ContentProvider(Protocol):
+    def get_content(self) -> str: ...
+    def get_title(self) -> str: ...
+```
+
+---
+
+### FASE 2 — MODULARIZAÇÃO COMPLETA
+
+#### 2.1 Quebrar `backend.py` (703 → ≤ 600 linhas)
+
+**Problema:** `backend.py` tem 703 linhas. O `__init__` instancia ~15 serviços diretamente.
+
+**Solução:** Extrair a função `_setup_modules()` para um `BackendBootstrapMixin` dedicado e mover toda instanciação de serviços para lá.
+
+##### [MODIFY] `src/backend/backend.py`
+
+Ações:
+1. Extrair o bloco `__init__` (linhas 110-260) para `mixins/bootstrap.py` como `BackendBootstrapMixin`.
+2. O `__init__` do `Backend` passa a chamar apenas `super().__init__()` e `self._bootstrap()`.
+3. Remover imports diretos de serviços que já são acessíveis via `AppContext`.
+4. Meta: Reduzir `backend.py` para ≤ 500 linhas (declarações de sinais + `__init__` enxuto + `close()`).
+
+##### [NEW] `src/backend/mixins/bootstrap.py`
+
+```python
+class BackendBootstrapMixin:
+    """Responsável pela inicialização de todos os serviços do Backend."""
+
+    def _bootstrap(self):
+        """Inicializa todos os serviços e registra no AppContext."""
+        self._init_audio_services()
+        self._init_domain_services()
+        self._init_controllers()
+        self._init_modules()
+        self._connect_signals()
+
+    def _init_audio_services(self):
+        from src.audio.engineer import AudioEngineer
+        from .controllers.player_controller import PlayerController
+        from .controllers.playlist_manager import PlaylistManager
+        from .models import PlaylistModel
+        self.audio_engineer = AudioEngineer()
+        self.player = PlayerController(engineer=self.audio_engineer)
+        self.playlist = PlaylistManager()
+        self.playlist_model = PlaylistModel()
+
+    def _init_domain_services(self):
+        # ... instancia history, ranking, metadata, explorer, indexer, station, etc.
+        pass
+
+    def _init_controllers(self):
+        # ... instancia AudioController, CartridgeController, SchedulerController, etc.
+        pass
+
+    def _init_modules(self):
+        # ... registra CoreModule, NewsModule, AIVoiceModule, SchedulerModule no AppContext
+        pass
+
+    def _connect_signals(self):
+        # ... todos os .connect() que estavam no __init__
+        pass
+```
+
+#### 2.2 Quebrar `streaming_service.py` (632 → ≤ 600 linhas)
+
+**Opção recomendada:** Mover para módulo dedicado `src/modules/streaming/`.
+
+##### [NEW] `src/modules/streaming/`
+
+```
+src/modules/streaming/
+├── __init__.py
+├── module.py                  # StreamingModule (ModuleProtocol)
+├── services/
+│   ├── __init__.py
+│   ├── icecast_service.py     # Conexão e gerenciamento Icecast (~200 linhas)
+│   ├── srt_service.py         # Protocolo SRT para locutor remoto (~150 linhas)
+│   └── auth_service.py        # Autenticação e tokens (~150 linhas)
+└── tests/
+    ├── __init__.py
+    └── test_streaming_module.py
+```
+
+**Lógica de divisão:**
+- `icecast_service.py`: métodos de conexão, configuração, envio de metadados
+- `srt_service.py`: recepção de áudio SRT, mixagem
+- `auth_service.py`: tokens, autenticação, multiusuário
+
+#### 2.3 Completar migração dos Módulos existentes
+
+Os módulos `Core`, `News`, `AIVoice` e `Scheduler` existem mas são cascas. A migração completa significa:
+
+##### CoreModule (src/modules/core/)
+- Mover `PlayerController` e `PlaylistManager` para `src/modules/core/players/`
+- Mover `AudioEngineer` para `src/modules/core/processing/`
+- O `CoreModule.initialize()` não mais importa de `src.player.engine` — usa seus próprios subpacotes.
+
+##### NewsModule (src/modules/news/)
+- Serviços em `src/modules/news/services/` já existem: `cache_service`, `scraper_service`, `normalization_service`
+- **Remover** as cópias em `src/backend/news/` (duplicação!)
+- Garantir que `src/backend/news/` seja depreciado e removido.
+
+##### AIVoiceModule (src/modules/ai_voice/)
+- Verificar se `voice_service.py`, `engines/` e `backends/` estão completos
+- Remover referências diretas a `VoiceEngine` no `backend.py` (usar `AppContext`)
+
+##### SchedulerModule (src/modules/scheduler/)
+- Mover `scheduler_service.py` de `src/backend/services/` para `src/modules/scheduler/services/`
+- Criar `SchedulerModule.get_services()` completo
+
+---
+
+### FASE 3 — SUITE DE TESTES
+
+#### 3.1 Reorganizar estrutura de testes
+
+**Problema atual:** `tests/` é flat (33 arquivos misturados). Muitos são scripts manuais, não testes pytest.
+
+**Solução:** Mover scripts manuais para `scripts/`, reorganizar testes por domínio.
+
+##### [NEW] Estrutura proposta:
+
+```
+tests/
+├── conftest.py                    # Global: fixtures compartilhadas
+├── unit/                          # Testes unitários puros (sem hardware)
+│   ├── test_playlist_manager.py
+│   ├── test_metadata_service.py
+│   ├── test_ranking_service.py
+│   ├── test_history_service.py
+│   ├── test_settings_service.py
+│   └── test_explorer_service.py
+├── integration/                   # Testes de integração entre módulos
+│   ├── test_backend_qml_surface.py
+│   ├── test_boot_integrity.py
+│   └── test_streaming_service.py
+└── hardware/                      # Testes que exigem VLC/áudio real
+    ├── conftest_hardware.py       # fixture com @pytest.mark.hardware
+    ├── test_engine_init.py
+    └── test_bed_manager_service.py
+```
+
+#### 3.2 Refatorar `conftest.py` global
+
+**Problema:** `conftest.py` atual tem `backend()` fixture que instancia o `Backend` real (exige VLC).
+
+**Solução:**
+```python
+@pytest.fixture
+def mock_backend(mocker):
+    """Backend mockado — não exige hardware."""
+    mock = mocker.MagicMock()
+    mock.settings_service.get.return_value = None
+    return mock
+
+@pytest.fixture
+def app_context():
+    """AppContext limpo sem módulos."""
+    from src.backend.context import AppContext
+    ctx = AppContext(backend_ref=None)
+    return ctx
+```
+
+#### 3.3 Criar testes unitários para os módulos de negócio
+
+Para cada módulo em `src/modules/`, criar teste isolado em `src/modules/<name>/tests/`:
+
+**Exemplo — `src/modules/news/tests/test_news_module.py`:**
+```python
+import pytest
+from unittest.mock import MagicMock, patch
+
+class TestNewsModule:
+    def test_initialize_creates_services(self):
+        """Verifica que initialize() cria cache, scraper e norm service."""
+        from src.modules.news.module import NewsModule
+        module = NewsModule()
+        ctx = MagicMock()
+        with patch('src.modules.news.module.CacheService'), \
+             patch('src.modules.news.module.ScraperService'), \
+             patch('src.modules.news.module.NormalizationService'):
+            module.initialize(ctx)
+        assert module._cache_service is not None
+
+    def test_get_services_returns_expected_keys(self):
+        """Verifica que os serviços públicos estão disponíveis."""
+        from src.modules.news.module import NewsModule
+        module = NewsModule()
+        module._cache_service = MagicMock()
+        services = module.get_services()
+        assert "get_news" in services
+        assert "update_cache" in services
+        assert "delete_news" in services
+```
+
+#### 3.4 Adicionar testes para `streaming_service.py` (atual violação)
+
+Criar `tests/integration/test_streaming_service.py` com:
+- Teste de conexão Icecast mockado
+- Teste de autenticação com token inválido
+- Teste de erro de rede (retry logic)
+
+#### 3.5 Configurar `pytest.ini` / `pyproject.toml`
+
+Criar configuração formal para pytest:
+
+```ini
+[pytest]
+testpaths = tests
+markers =
+    hardware: Testes que exigem hardware real (VLC, áudio)
+    slow: Testes lentos (>5s)
+    network: Testes que fazem requisições de rede
+addopts = -m "not hardware and not network"
+```
+
+---
+
+## ✅ Checklist de Execução (Task List)
+
+### Fase 1 — Spec
+- [ ] Criar `src/spec/__init__.py`
+- [ ] Criar `src/spec/protocols.py` com todos os Protocols
+- [ ] Criar `src/spec/events.py` com catálogo de sinais
+- [ ] Criar `SPEC.md` na raiz (documento humano)
+
+### Fase 2 — Modularização
+- [ ] Criar `src/backend/mixins/bootstrap.py` (BackendBootstrapMixin)
+- [ ] Refatorar `backend.py` para ≤ 600 linhas
+- [ ] Criar `src/modules/streaming/` com 3 sub-serviços
+- [ ] Depreciação de `src/backend/news/` (mover para `src/modules/news/`)
+- [ ] Completar `CoreModule.initialize()` (sem imports de `src.player.engine`)
+- [ ] Completar `SchedulerModule` com `scheduler_service.py` migrado
+- [ ] Rodar `code_guard.py` e confirmar zero violações
+
+### Fase 3 — Testes
+- [ ] Criar estrutura `tests/unit/`, `tests/integration/`, `tests/hardware/`
+- [ ] Mover scripts manuais de `tests/` para `scripts/`
+- [ ] Refatorar `conftest.py` (fixtures `mock_backend`, `app_context`)
+- [ ] Criar testes unitários para `NewsModule`, `CoreModule`, `AIVoiceModule`, `SchedulerModule`
+- [ ] Criar `pytest.ini` com markers
+- [ ] Executar `pytest tests/unit/ -v` e garantir green
+
+---
+
+## 🔍 Plano de Verificação
+
+### Automático
+```bash
+# 1. Verificar limites de arquitetura
+C:\Python313\python.exe scripts/code_guard.py
+
+# 2. Rodar testes unitários (sem hardware)
+C:\Python313\python.exe -m pytest tests/unit/ -v
+
+# 3. Linting
+C:\Python313\python.exe -m ruff check src/ --fix
+```
+
+### Manual
+- Confirmar que `main_headless.py` ainda sobe sem erros após refatoração
+- Confirmar que o `docker-compose up` constrói a imagem com sucesso
+
+---
+
+## 📌 Notas para o Próximo Agente
+
+> [!NOTE]
+> O Python está em `C:\Python313\python.exe`. Não há venv configurado.
+> Use sempre o caminho absoluto para invocar Python.
+
+> [!WARNING]
+> O `conftest.py` atual tem um fixture `backend()` que tenta instanciar o Backend real.
+> Isso falhará sem VLC instalado. **NÃO use esse fixture em testes unitários.**
+> Use `mock_backend` em vez disso.
+
+> [!IMPORTANT]
+> O `AppContext` atual aceita `backend_ref` no construtor. O spec `interfaces.md` define
+> que ele deveria herdar de `QObject`. Avaliar se vale a pena alinhar antes de expandir.
+
+> [!CAUTION]
+> `src/backend/news/` e `src/modules/news/` contêm código **duplicado**.
+> Ao migrar, confirmar qual é a versão canônica e eliminar a outra. A versão em
+> `src/modules/news/` é a mais moderna (v5.0).

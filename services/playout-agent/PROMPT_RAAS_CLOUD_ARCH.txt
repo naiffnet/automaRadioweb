@@ -1,0 +1,91 @@
+# ==============================================================================
+# ESPECIFICAÇÃO MESTRE E PROMPT DE ENGENHARIA: EVOLUÇÃO MEDIAPLAYOUT PARA CLOUD RaaS
+# VERSÃO: 2.0 - BASELINE COMPLETO + PLANO DE TRANSIÇÃO
+# ==============================================================================
+
+[PARTE 1: BASELINE - O QUE O APP É HOJE (MEDIAPLAYOUT v1.0)]
+
+O sistema atual é um Playout de Rádio Desktop com a seguinte pilha técnica:
+
+1. INTERFACE (FRONTEND):
+   - Tecnologia: Qt Quick / QML.
+   - Comunicação: Objetos `QObject` expostos via `setContextProperty` ou `PyQt6.QtCore.pyqtProperty`.
+   - Componentes Chave: `PlaylistView.qml` (ListView), `MainContent.qml` (Controlador central).
+
+2. LÓGICA CORE (BACKEND):
+   - Linguagem: Python 3.12+.
+   - Orquestrador: `Backend.py` (Coordena todos os serviços).
+   - Gerenciador de Playlist: `PlaylistManager.py` (Lida com arquivos .mpl, slots dinâmicos de ranking e pastas aleatórias).
+
+3. MOTORES DE ÁUDIO:
+   - Principal: `VLCPlayer` (utilizando `python-vlc`). Lida com a lista principal e crossfades.
+   - Auxiliar/Cartucheira: Miniaudio (via wrapper Python) para disparos instantâneos e pré-escuta.
+   - Processamento: `AudioEngineer.py` para análise de RMS/Loudness e cálculo de ganhos.
+
+4. SERVIÇOS DE DADOS E IA:
+   - Indexador: `MediaIndexService.py` (SQLite para busca rápida de arquivos).
+   - Metadados: `MetadataService.py` (Banco de qualificações/estrelas).
+   - Módulos IA: `NewsModule` (Web Scraping + TTS), `WeatherForecast` (Previsão do Tempo), `HistoryNarrator` (Fatos Curiosos).
+   - Perfil da Estação: `StationService` (JSON com nome, logo e dados da rádio).
+
+5. FORMATO DE ARQUIVOS:
+   - Playlist: JSON `.mpl` (Suporta itens estáticos, 'random_folder', 'ranking_slot' e 'ai_task').
+
+---
+
+[PARTE 2: O PROJETO DE TRANSIÇÃO (RAAS CLOUD)]
+
+OBJETIVO: Migrar o sistema acima para uma arquitetura "Headless" rodando em containers Linux/Docker, transformando o app desktop em um controlador remoto 100% síncrono.
+
+### 1. ARQUITETURA DE MICROSERVIÇOS (DOCKER STACK)
+Cada rádio terá um ecossistema isolado:
+- SERVICE A (Playout Core): O `backend.py` refatorado para ser Headless (sem janelas) e expor WebSockets.
+- SERVICE B (Audio Engine): Liquidsoap ou VLC (nox) para gerar o sinal constante.
+- SERVICE C (Streaming): Icecast-KH para receber o áudio e entregar à CDN.
+
+### 2. SISTEMA DE ARMAZENAMENTO (STORAGE & CACHE)
+- MASTER LIBRARY: Volume central (Read-Only) com as músicas globais (Estilo Spotify).
+- PRIVATE STORAGE: Volume exclusivo por container para vinhetas e comerciais da rádio específica.
+- CACHE ROTATIVO: O sistema deve pré-carregar (H-1 e H+1) os arquivos da biblioteca central para o container local para garantir execução contínua sem depender da velocidade do Storage Global.
+
+### 3. PROTOCOLO DE CONTROLE REMOTO (WEBSOCKETS)
+- O App Desktop se tornará um "Monitor". Ele se conecta via Socket.io ao IP da VPS.
+- Sincronismo de VU Meter: O servidor deve enviar os níveis de áudio em tempo real para o App de Controle.
+- Comandos: Toda interação (Play, Pause, Skip) viaja via socket e é executada no servidor.
+
+### 4. LIVE INTERACTION (LOCUTOR REMOTO)
+- O locutor em casa envia áudio via protocolo SRT (Secure Reliable Transport) diretamente para a VPS.
+- O Core Engine faz a mixagem da voz sobre a trilha musical com latência < 1s.
+
+---
+
+[PARTE 3: ROADMAP TÉCNICO DE EXECUÇÃO (CHECKLIST)]
+
+1. FASE DE DESACOPLAMENTO (CLI):
+   - Refatorar `main_qml.py` para rodar apenas o backend como serviço (CLI).
+   - Substituir injeções de contexto QML por uma camada de API Socket.io.
+
+2. FASE DE DOCKERIZAÇÃO:
+   - Criar Dockerfile Ubuntu com depêndencias: `libvlc-dev`, `liquidsoap`, `python-ffmpeg`.
+   - Implementar mapeamento de volumes para Master Library e Private Storage.
+
+3. FASE DE GERAÇÃO IA (SERVER-SIDE):
+   - Mover os módulos de News, Weather e History para o servidor.
+   - Programar worker para gerar os `.wav` de voz 5 minutos antes da virada do bloco horário.
+
+4. FASE DE APP CLIENTE (REMOTO):
+   - Criar tela de conexão (IP/Token da Rádio).
+   - Implementar "Monitoring Player": Um stream de baixa qualidade para o operador ouvir o que está no ar na VPS.
+   - Mapear todos os controles QML existentes para os novos eventos WebSocket.
+
+5. FASE DE ESCALABILIDADE COMERCIAL:
+   - Criar Dashboard Admin para gerenciar múltiplos containers Docker.
+   - Implementar integração com CDN para distribuição de áudio em massa.
+
+---
+[FILOSOFIA DO SISTEMA]
+- Volume SEMPRE no talo (Normalização EBU R128).
+- Rádio nunca para (Cache Antecipado H+1).
+- Operação de qualquer lugar (WebSockets Real-time).
+
+# [FIM DO PROMPT DE EXECUÇÃO]

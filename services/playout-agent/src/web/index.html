@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MediaPlayout — Dashboard</title>
+    <meta name="description" content="Painel de controle remoto do MediaPlayout Radio Automation System">
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
+        rel="stylesheet">
+</head>
+
+<body>
+
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <!-- HEADER (Espelho do Header.qml)                        -->
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <header id="appHeader">
+        <!-- Linha superior: Logo + Info + Status -->
+        <div class="header-top">
+            <div class="header-brand">
+                <div class="logo-box" id="stationLogo">
+                    <span class="logo-icon">📻</span>
+                </div>
+                <div class="brand-text">
+                    <span class="station-name" id="stationName">MediaPlayout</span>
+                    <span class="station-mode" id="stationMode">RaaS • Conectando...</span>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button class="header-btn" id="monitorBtn" onclick="toggleMonitor()" title="Ouvir ao Vivo">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M3 18v-6a9 9 0 0 1 18 0v6"></path>
+                        <path
+                            d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z">
+                        </path>
+                    </svg>
+                </button>
+                <div class="status-dot-wrap">
+                    <div class="status-dot" id="statusDot"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Now Playing -->
+        <div class="now-playing">
+            <div class="track-info">
+                <h2 id="currentTrack">Sintonizando...</h2>
+                <p id="currentArtist">Aguardando conexão com o servidor</p>
+                <div id="currentRatingStars" class="rating-stars interactive"></div>
+            </div>
+        </div>
+
+        <!-- Controles de Transporte -->
+        <div class="controls-row">
+            <div class="volume-control">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M11 5L6 9H2v6h4l5 4V5zM19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                </svg>
+                <input type="range" id="volumeRange" min="0" max="100" value="100" oninput="setVolume(this.value)">
+                <span class="vol-label" id="volLabel">100%</span>
+            </div>
+
+            <div class="transport-controls">
+                <button class="transport-btn" onclick="sendCmd('prev')" title="Anterior">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"></path>
+                    </svg>
+                </button>
+                <button class="transport-btn transport-main" id="playBtn" onclick="togglePlay()">
+                    <svg id="playIcon" viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z"></path>
+                    </svg>
+                    <svg id="pauseIcon" style="display:none" viewBox="0 0 24 24">
+                        <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"></path>
+                    </svg>
+                </button>
+                <button class="transport-btn" onclick="sendCmd('next')" title="Próxima">
+                    <svg viewBox="0 0 24 24">
+                        <path d="m6 18 8.5-6L6 6v12zM16 6v12h2V6h-2z"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <button class="header-btn locutor-btn" id="locutorBtn" onclick="toggleLocutor()" title="Modo Locutor">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                    <line x1="12" y1="19" x2="12" y2="23"></line>
+                    <line x1="8" y1="23" x2="16" y2="23"></line>
+                </svg>
+                <span class="btn-label">MIC</span>
+            </button>
+        </div>
+
+        <!-- Barra de Progresso -->
+        <div class="progress-wrap">
+            <span class="time-label" id="timeElapsed">00:00</span>
+            <div class="progress-track">
+                <div class="progress-fill" id="progressBar"></div>
+            </div>
+            <span class="time-label" id="timeDuration">00:00</span>
+        </div>
+    </header>
+
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <!-- ÁREA PRINCIPAL (2 Colunas: Conteúdo + SidePanel)      -->
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <div class="main-area">
+
+        <!-- COLUNA ESQUERDA: Playlist + Notícias -->
+        <div class="main-content">
+            <div class="main-tabs">
+                <button class="main-tab active" onclick="switchMainTab('playlist')" data-tab="playlist">
+                    <span class="tab-icon">🎵</span> Playlist
+                </button>
+                <button class="main-tab" onclick="switchMainTab('news')" data-tab="news">
+                    <span class="tab-icon">📰</span> Notícias
+                </button>
+            </div>
+
+            <!-- Playlist View -->
+            <section id="playlistSection" class="tab-content active">
+                <div class="playlist-actions">
+                    <button class="action-chip" onclick="openPlaylistModal()">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="7 10 12 15 17 10"></polyline>
+                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                        </svg>
+                        Carregar
+                    </button>
+                    <button class="action-chip" onclick="saveCurrentPlaylist()">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"></path>
+                            <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                            <polyline points="7 3 7 8 15 8"></polyline>
+                        </svg>
+                        Salvar
+                    </button>
+                </div>
+                <div class="scroll-area" id="playlistResults"></div>
+            </section>
+
+            <!-- News View -->
+            <section id="newsSection" class="tab-content">
+                <div id="newsContent" class="scroll-area">
+                    <p class="empty-state">Notícias serão exibidas aqui.</p>
+                </div>
+            </section>
+        </div>
+
+        <!-- COLUNA DIREITA: SidePanel (5 Abas) -->
+        <div class="side-panel">
+            <div class="side-tabs">
+                <button class="side-tab active" onclick="switchSideTab('explorer')" data-tab="explorer"
+                    title="Explorar Arquivos">📂</button>
+                <button class="side-tab" onclick="switchSideTab('events')" data-tab="events"
+                    title="Agenda de Eventos">📅</button>
+                <button class="side-tab" onclick="switchSideTab('cartridge')" data-tab="cartridge"
+                    title="Cartucheira">🎚️</button>
+                <button class="side-tab" onclick="switchSideTab('history')" data-tab="history"
+                    title="Histórico">📜</button>
+                <button class="side-tab" onclick="switchSideTab('ranking')" data-tab="ranking"
+                    title="Ranking">📈</button>
+                <button class="side-tab" onclick="switchSideTab('settings')" data-tab="settings"
+                    title="Configurações">⚙️</button>
+            </div>
+
+            <!-- Explorer Tab -->
+            <section id="explorerTab" class="side-content active">
+                <div class="search-bar">
+                    <input type="text" id="searchInput" placeholder="Buscar músicas..."
+                        onkeyup="if(event.key==='Enter') searchLibrary()">
+                    <button onclick="searchLibrary()">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                    </button>
+                </div>
+                <div class="explorer-nav">
+                    <button class="nav-btn" onclick="navigateUp()" title="Voltar">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M19 12H5m7-7l-7 7 7 7"></path>
+                        </svg>
+                    </button>
+                    <span class="explorer-path" id="explorerPath">D:/RME OK</span>
+                </div>
+                <div class="scroll-area" id="explorerResults"></div>
+
+                <div class="section-label">Playlists Salvas (.mpl)</div>
+                <div class="scroll-area compact" id="savedPlaylists"></div>
+            </section>
+
+            <!-- Events Tab -->
+            <section id="eventsTab" class="side-content">
+                <div class="section-header">
+                    <span>Eventos Agendados</span>
+                    <button class="icon-btn" onclick="addEvent()" title="Novo Evento">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 5v14M5 12h14"></path>
+                        </svg>
+                    </button>
+                </div>
+                <div class="scroll-area" id="eventsResults"></div>
+                <div class="section-label">Fila do Dia</div>
+                <div class="scroll-area compact" id="dailyQueueResults"></div>
+            </section>
+
+            <!-- Cartridge Tab -->
+            <section id="cartridgeTab" class="side-content">
+                <div class="section-header"><span>Cartucheira (Slots de Vinhetas)</span></div>
+                <div class="cartridge-grid" id="cartridgeGrid"></div>
+            </section>
+
+            <!-- History Tab -->
+            <section id="historyTab" class="side-content">
+                <div class="section-header">
+                    <span>Histórico de Reprodução</span>
+                    <button class="icon-btn" onclick="clearHistory()" title="Limpar Histórico">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="3 6 5 6 21 6"></polyline>
+                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2">
+                            </path>
+                        </svg>
+                    </button>
+                </div>
+                <div class="scroll-area" id="historyResults"></div>
+            </section>
+
+            <!-- Ranking Tab -->
+            <section id="rankingTab" class="side-content">
+                <div class="section-header"><span>Top Músicas (Ranking)</span></div>
+                <div class="scroll-area" id="rankingResults"></div>
+            </section>
+
+            <!-- Settings Tab (v7.0) -->
+            <section id="settingsTab" class="side-content">
+                <div class="scroll-area settings-scroll">
+
+                    <!-- Presets -->
+                    <div class="settings-group">
+                        <div class="settings-group-title" onclick="toggleSettingsGroup(this)">💾 Presets <span
+                                class="chevron">▸</span></div>
+                        <div class="settings-group-body">
+                            <div class="preset-bar">
+                                <select id="presetSelect" class="settings-select">
+                                    <option value="">Selecionar preset...</option>
+                                </select>
+                                <button class="settings-btn" onclick="loadSelectedPreset()" title="Carregar">📥</button>
+                                <button class="settings-btn" onclick="deleteSelectedPreset()"
+                                    title="Excluir">🗑️</button>
+                            </div>
+                            <div class="preset-bar">
+                                <input type="text" id="presetNameInput" class="settings-input"
+                                    placeholder="Nome do novo preset...">
+                                <button class="settings-btn accent" onclick="saveNewPreset()">Salvar</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Geral -->
+                    <div class="settings-group">
+                        <div class="settings-group-title" onclick="toggleSettingsGroup(this)">📻 Geral <span
+                                class="chevron">▸</span></div>
+                        <div class="settings-group-body">
+                            <label class="settings-field">
+                                <span>Nome da Estação</span>
+                                <input type="text" id="cfg_stationName" class="settings-input"
+                                    onchange="updateSetting('stationName', this.value)">
+                            </label>
+                            <label class="settings-field">
+                                <span>Pasta Master</span>
+                                <input type="text" id="cfg_masterFolder" class="settings-input"
+                                    onchange="updateSetting('masterFolder', this.value)">
+                            </label>
+                            <label class="settings-field">
+                                <span>Modo Startup</span>
+                                <select id="cfg_startupMode" class="settings-select"
+                                    onchange="updateSetting('startupMode', this.value)">
+                                    <option value="resume">Retomar</option>
+                                    <option value="play">Auto-play</option>
+                                    <option value="stop">Parado</option>
+                                </select>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Áudio -->
+                    <div class="settings-group">
+                        <div class="settings-group-title" onclick="toggleSettingsGroup(this)">🔊 Áudio <span
+                                class="chevron">▸</span></div>
+                        <div class="settings-group-body">
+                            <label class="settings-field">
+                                <span>Modo de Áudio</span>
+                                <select id="cfg_audioMode" class="settings-select"
+                                    onchange="updateSetting('audioMode', this.value)">
+                                    <option value="auto">Auto</option>
+                                    <option value="music">Música</option>
+                                    <option value="voice">Voz</option>
+                                    <option value="off">Desligado</option>
+                                </select>
+                            </label>
+                            <label class="settings-field">
+                                <span>Preamp (dB)</span>
+                                <input type="range" id="cfg_audioPreamp" min="-12" max="12" step="0.5" value="0"
+                                    class="settings-range"
+                                    oninput="updateSettingNum('audioPreamp', this.value); this.nextElementSibling.textContent=this.value+'dB'">
+                                <small>0dB</small>
+                            </label>
+                            <label class="settings-field">
+                                <span>Fade In (s)</span>
+                                <input type="number" id="cfg_fadeInDuration" min="0" max="30" step="0.5"
+                                    class="settings-input compact"
+                                    onchange="updateSettingNum('fadeInDuration', this.value * 1000)">
+                            </label>
+                            <label class="settings-field">
+                                <span>Fade Out (s)</span>
+                                <input type="number" id="cfg_fadeOutDuration" min="0" max="30" step="0.5"
+                                    class="settings-input compact"
+                                    onchange="updateSettingNum('fadeOutDuration', this.value * 1000)">
+                            </label>
+                            <label class="settings-field row">
+                                <span>Low Cut</span>
+                                <input type="checkbox" id="cfg_lowCutEnabled"
+                                    onchange="updateSettingBool('lowCutEnabled', this.checked)">
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- IA -->
+                    <div class="settings-group">
+                        <div class="settings-group-title" onclick="toggleSettingsGroup(this)">🤖 IA / Locutor <span
+                                class="chevron">▸</span></div>
+                        <div class="settings-group-body">
+                            <label class="settings-field row">
+                                <span>IA Ativada</span>
+                                <input type="checkbox" id="cfg_aiEnabled"
+                                    onchange="updateSettingBool('aiEnabled', this.checked)">
+                            </label>
+                            <label class="settings-field row">
+                                <span>Locutor de Músicas</span>
+                                <input type="checkbox" id="cfg_songAnnouncerEnabled"
+                                    onchange="updateSettingBool('songAnnouncerEnabled', this.checked)">
+                            </label>
+                            <label class="settings-field">
+                                <span>Frequência (a cada N faixas)</span>
+                                <input type="number" id="cfg_songAnnouncerFrequency" min="1" max="20"
+                                    class="settings-input compact"
+                                    onchange="updateSettingNum('songAnnouncerFrequency', this.value)">
+                            </label>
+                            <label class="settings-field row">
+                                <span>Previsão do Tempo</span>
+                                <input type="checkbox" id="cfg_weatherEnabled"
+                                    onchange="updateSettingBool('weatherEnabled', this.checked)">
+                            </label>
+                            <label class="settings-field">
+                                <span>Cidade (Tempo)</span>
+                                <input type="text" id="cfg_weatherCity" class="settings-input"
+                                    onchange="updateSetting('weatherCity', this.value)">
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Notícias -->
+                    <div class="settings-group">
+                        <div class="settings-group-title" onclick="toggleSettingsGroup(this)">📰 Notícias <span
+                                class="chevron">▸</span></div>
+                        <div class="settings-group-body">
+                            <label class="settings-field row">
+                                <span>Notícias Ativadas</span>
+                                <input type="checkbox" id="cfg_newsHourEnabled"
+                                    onchange="updateSettingBool('newsHourEnabled', this.checked)">
+                            </label>
+                            <label class="settings-field">
+                                <span>Fonte</span>
+                                <select id="cfg_newsHourSource" class="settings-select"
+                                    onchange="updateSetting('newsHourSource', this.value)">
+                                    <option value="g1">G1</option>
+                                    <option value="uol">UOL</option>
+                                    <option value="folha">Folha</option>
+                                </select>
+                            </label>
+                            <label class="settings-field">
+                                <span>Máx. Notícias</span>
+                                <input type="number" id="cfg_newsHourMaxNews" min="1" max="20"
+                                    class="settings-input compact"
+                                    onchange="updateSettingNum('newsHourMaxNews', this.value)">
+                            </label>
+                            <label class="settings-field">
+                                <span>Cache (horas)</span>
+                                <input type="number" id="cfg_newsCacheInterval" min="1" max="24"
+                                    class="settings-input compact"
+                                    onchange="updateSettingNum('newsCacheInterval', this.value)">
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Export/Import -->
+                    <div class="settings-group">
+                        <div class="settings-group-title" onclick="toggleSettingsGroup(this)">📤 Importar / Exportar
+                            <span class="chevron">▸</span>
+                        </div>
+                        <div class="settings-group-body">
+                            <div class="preset-bar">
+                                <button class="settings-btn accent" onclick="exportSettings()">📤 Exportar
+                                    Config</button>
+                                <label class="settings-btn">
+                                    📥 Importar
+                                    <input type="file" accept=".json" onchange="importSettings(event)"
+                                        style="display:none">
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <!-- STATUS BAR (Inferior)                                 -->
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <footer id="statusBar">
+        <div class="status-left">
+            <span class="status-badge" id="modeBadge">LOCAL</span>
+            <span class="status-text" id="nextTrackLabel">Próxima: --</span>
+        </div>
+        <div class="status-right">
+            <span class="status-text" id="clockLabel">--:--</span>
+        </div>
+    </footer>
+
+    <!-- PLAYER DE MONITORAMENTO (OCULTO) -->
+    <audio id="audioMonitor" preload="none"></audio>
+
+    <!-- MODAL DE SELEÇÃO DE PLAYLIST -->
+    <div id="playlistModal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Escolher Playlist</h3>
+                <button class="close-btn" onclick="closePlaylistModal()">&times;</button>
+            </div>
+            <div id="modalPlaylistList" class="scroll-area"></div>
+        </div>
+    </div>
+
+    <!-- MODAL DE CRIAÇÃO DE EVENTO (v7.1) -->
+    <div id="eventModal" class="modal-overlay">
+        <div class="modal-box modal-wide">
+            <div class="modal-header">
+                <h3>Novo Evento</h3>
+                <button class="close-btn" onclick="closeEventModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <label class="settings-field">
+                    <span>Nome do Evento</span>
+                    <input type="text" id="evtName" class="settings-input" placeholder="Ex: Hora do Noticiário">
+                </label>
+                <label class="settings-field">
+                    <span>Categoria</span>
+                    <select id="evtCategory" class="settings-select" onchange="onEvtCategoryChange()">
+                        <option value="playlist">Playlist / Música</option>
+                        <option value="comercial">Comercial</option>
+                        <option value="vinhetas">Vinheta</option>
+                        <option value="noticias">Notícias (IA)</option>
+                    </select>
+                </label>
+                <label class="settings-field">
+                    <span>Horário(s) — separados por vírgula (HH:MM:SS)</span>
+                    <input type="text" id="evtTimes" class="settings-input" placeholder="08:00:00, 12:00:00, 18:00:00">
+                </label>
+                <label class="settings-field">
+                    <span>Dias da Semana</span>
+                    <div class="weekday-picker" id="evtWeekdays">
+                        <label><input type="checkbox" value="0" checked> Seg</label>
+                        <label><input type="checkbox" value="1" checked> Ter</label>
+                        <label><input type="checkbox" value="2" checked> Qua</label>
+                        <label><input type="checkbox" value="3" checked> Qui</label>
+                        <label><input type="checkbox" value="4" checked> Sex</label>
+                        <label><input type="checkbox" value="5" checked> Sáb</label>
+                        <label><input type="checkbox" value="6" checked> Dom</label>
+                    </div>
+                </label>
+                <label class="settings-field">
+                    <span>Prioridade</span>
+                    <select id="evtPriority" class="settings-select">
+                        <option value="low">Soft (aguarda faixa terminar)</option>
+                        <option value="high">Hard (interrompe imediatamente)</option>
+                    </select>
+                </label>
+                <label class="settings-field" id="evtPathGroup">
+                    <span>Caminho do Arquivo / Pasta / Playlist (.mpl)</span>
+                    <div class="input-with-browse">
+                        <input type="text" id="evtPath" class="settings-input" placeholder="D:/Músicas/Vinheta.mp3">
+                        <button class="settings-btn" onclick="openFilePicker('evtPath')" type="button">📂
+                            Buscar</button>
+                    </div>
+                </label>
+                <div class="preset-bar" style="margin-top:12px">
+                    <button class="settings-btn accent" onclick="submitEvent()">Salvar Evento</button>
+                    <button class="settings-btn" onclick="closeEventModal()">Cancelar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE ALOCAÇÃO DE SLOT (Cartucheira v7.1) -->
+    <div id="cartridgeModal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="cartridgeModalTitle">Configurar Slot</h3>
+                <button class="close-btn" onclick="closeCartridgeModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="cartSlotIndex">
+                <label class="settings-field">
+                    <span>Arquivo de Áudio</span>
+                    <div class="input-with-browse">
+                        <input type="text" id="cartSlotPath" class="settings-input"
+                            placeholder="D:/Vinhetas/abertura.mp3">
+                        <button class="settings-btn" onclick="openFilePicker('cartSlotPath')" type="button">📂
+                            Buscar</button>
+                    </div>
+                </label>
+                <label class="settings-field">
+                    <span>Cor do Slot</span>
+                    <input type="color" id="cartSlotColor" value="#cc0000" class="settings-input"
+                        style="height:36px;padding:2px 4px">
+                </label>
+                <div class="preset-bar" style="margin-top:12px">
+                    <button class="settings-btn accent" onclick="submitCartridgeSlot()">Salvar</button>
+                    <button class="settings-btn" onclick="clearCartridgeSlot()">Limpar Slot</button>
+                    <button class="settings-btn" onclick="closeCartridgeModal()">Cancelar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL FILE PICKER (v7.1) -->
+    <div id="filePickerModal" class="modal-overlay" style="z-index:1100">
+        <div class="modal-box modal-wide" style="max-height:80vh">
+            <div class="modal-header">
+                <h3>📂 Selecionar Arquivo</h3>
+                <button class="close-btn" onclick="closeFilePicker()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="search-bar" style="margin-bottom:8px">
+                    <input type="text" id="pickerSearch" placeholder="Buscar na biblioteca..."
+                        onkeyup="if(event.key==='Enter') pickerSearchLibrary()">
+                    <button onclick="pickerSearchLibrary()">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                    </button>
+                </div>
+                <div class="explorer-nav">
+                    <button class="nav-btn" onclick="pickerNavigateUp()" title="Voltar">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M19 12H5m7-7l-7 7 7 7"></path>
+                        </svg>
+                    </button>
+                    <span class="explorer-path" id="pickerPath">…</span>
+                </div>
+                <div class="scroll-area" id="pickerResults" style="min-height:200px;max-height:45vh"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE CONFIGURAÇÃO DE MONITORAMENTO (v7.7 - Clique longo 3s no Fone) -->
+    <div id="monitorSettingsModal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>🎧 Configurações de Monitoramento</h3>
+                <button class="close-btn" onclick="closeMonitorSettingsModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <h4 style="margin: 0 0 8px 0; color: var(--accent); font-size: 0.9rem;">ESCUTA LOCAL (Este Dispositivo)</h4>
+                <label class="settings-field">
+                    <span>URL Customizada de Escuta</span>
+                    <input type="text" id="cfgListenUrl" class="settings-input" placeholder="Ex: http://ip:porta/stream (Vazio = padrão do servidor)">
+                </label>
+                
+                <div style="height: 1px; background: var(--border); margin: 15px 0;"></div>
+                
+                <h4 style="margin: 0 0 8px 0; color: var(--accent); font-size: 0.9rem;">SERVIDOR DE STREAMING VPS (Global)</h4>
+                <label class="settings-field">
+                    <span>Endereço do Servidor (IP ou Domínio)</span>
+                    <input type="text" id="cfgServerAddress" class="settings-input" placeholder="Ex: stream.zeno.fm ou 12.34.56.78">
+                </label>
+                <label class="settings-field">
+                    <span>Porta</span>
+                    <input type="number" id="cfgServerPort" class="settings-input" placeholder="Ex: 8000">
+                </label>
+                <label class="settings-field">
+                    <span>Ponto de Montagem (Mount Point)</span>
+                    <input type="text" id="cfgServerMount" class="settings-input" placeholder="Ex: /aovivo ou live">
+                </label>
+                
+                <div class="preset-bar" style="margin-top:16px">
+                    <button class="settings-btn accent" onclick="saveMonitorSettings()">Salvar Configurações</button>
+                    <button class="settings-btn" onclick="closeMonitorSettingsModal()">Cancelar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/main.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,135 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+#                    MEDIAPLAYOUT - .gitignore
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# === PYTHON ===
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# === VIRTUAL ENVIRONMENTS ===
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# === IDE ===
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.pydevproject
+.settings/
+*.sublime-project
+*.sublime-workspace
+
+# === TESTING ===
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+
+# === MYPY ===
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# === LOGS ===
+*.log
+logs/
+log/
+
+# === OS ===
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# === APPLICATION SPECIFIC ===
+# Cache de TTS
+mediaplayout_tts/
+# Cache de capas
+mediaplayout_covers/
+# Configurações locais (contém caminhos do usuário)
+*.json
+!package.json
+# Playlists salvas pelo usuário
+*.mpl
+# Arquivos de áudio (muito grandes para git)
+*.mp3
+*.wav
+*.flac
+*.ogg
+*.m4a
+*.wma
+*.aac
+
+# === BUILD ARTIFACTS ===
+*.exe
+*.msi
+*.dmg
+*.AppImage
+dist/
+build/
+
+# === TEMP ===
+tmp/
+temp/
+*.tmp
+*.temp
+*.bak
+
+# === APPLICATION SPECIFIC ===
+data/
+storage/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+
+# === SECRETS (nunca commitar!) ===
+.env.local
+.env.*.local
+secrets.json
+credentials.json
+*.pem
+*.key
+
+# uv-managed local interpreter
+.python/
+
+# Modelos de voz pesados (baixar sob demanda via scripts/download_kokoro.py - P6-3)
+data/voices/*.onnx
+data/voices/*.bin
+*.onnx

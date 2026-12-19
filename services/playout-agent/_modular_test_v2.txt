@@ -1,0 +1,44 @@
+[Proxy] Alternando para modo LOCAL
+[AppContext] M¾dulo registrado: news v5.0.0
+[AppContext] M¾dulo registrado: ai_voice v1.0.0
+[NewsModule v5] Inicializado com sucesso.
+[AppContext] M¾dulo inicializado: news
+[CacheManager] Inicializado em: data\cache\tts
+[CacheManager] 265 itens em cache
+[AudioEngineer] Inicializado. Target: -14.0 dBFS
+[VoiceEngine] Inicializado.
+[SongAnnouncer] Inicializado
+[WeatherForecast] Inicializado para: Eldorado do Sul
+[HistoryNarrator] Inicializado
+[NewsHour] Inicializado
+[MusicBlock] Inicializado
+[AIVoiceModule] Motor de voz inicializado
+[AppContext] M¾dulo inicializado: ai_voice
+[AudioEngineer] Inicializado. Target: -14.0 dBFS
+AudioEngine: Motores VLC e Cartucheira prontos.
+AudioEngine: 3 microfones detectados por miniaudio.
+AudioEngine: 3 dispositivos de entrada detectados.
+AudioEngine: 5 dispositivos de saÝda (VLC) detectados.
+[MetadataService] 4 qualificaþ§es carregadas.
+[StationService] Perfil carregado: Radio Legal
+[StationService] Inicializado: data/station.json
+[CacheManager] Inicializado em: data\cache\tts
+[CacheManager] 265 itens em cache
+[AudioEngineer] Inicializado. Target: -14.0 dBFS
+[VoiceEngine] Inicializado.
+[SongAnnouncer] Inicializado
+[NewsHour] Inicializado
+[WeatherForecast] Inicializado para: Eldorado do Sul
+[MusicBlock] Inicializado
+[HistoryNarrator] Inicializado
+[WhatsAppReader] Inicializado
+[CartridgeService] 1 slots carregados.
+[SchedulerService] 2 eventos carregados.
+[Scheduler] 'Gospel' ignorado: dia 2 nÒo em [1]
+[SchedulerService] Fila dißria gerada: 1 pendentes, 1 total para hoje.
+[StreamingService] Lista de captura limitada Ó ponte interna.
+AudioEngine: Configuraþ§es resetadas.
+AudioEngine: Fade-In: 0.0ms
+AudioEngine: Fade-Out: 0.0ms
+[Main] Stage: Loading QML...
+AudioEngine: 3 microfones detectados por miniaudio.

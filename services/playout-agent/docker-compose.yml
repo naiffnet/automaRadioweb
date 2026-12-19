@@ -1,0 +1,47 @@
+version: '3.8'
+
+services:
+  playout-core:
+    build: .
+    container_name: mediaplayout-core
+    environment:
+      - PORT=5000
+      - SOCKET_HOST=0.0.0.0
+      - REMOTE_CONTROL_TOKEN=${REMOTE_CONTROL_TOKEN:?defina REMOTE_CONTROL_TOKEN no .env}
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      # Volumes de Storage (RaaS Cloud Architecture)
+      - radio-master-library:/app/storage/master:ro
+      - ./storage/private:/app/storage/private:rw
+    ports:
+      - "127.0.0.1:5000:5000"
+    depends_on:
+      - icecast
+    networks:
+      - radio-net
+
+  icecast:
+    image: infiniteproject/icecast:latest
+    container_name: mediaplayout-streaming
+    environment:
+      - ICECAST_SOURCE_PASSWORD=${ICECAST_SOURCE_PASSWORD:-radiohub_source_secret}
+      - ICECAST_RELAY_PASSWORD=${ICECAST_RELAY_PASSWORD:-radiohub_relay_secret}
+      - ICECAST_ADMIN_PASSWORD=${ICECAST_ADMIN_PASSWORD:-radiohub_admin_secret}
+      - ICECAST_PASSWORD=${ICECAST_PASSWORD:-radiohub_source_secret}
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - radio-net
+
+networks:
+  radio-net:
+    driver: bridge
+
+volumes:
+  radio-master-library:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: "${MASTER_LIBRARY_PATH:-./storage/master}"

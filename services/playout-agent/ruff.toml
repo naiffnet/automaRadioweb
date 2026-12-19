@@ -1,0 +1,39 @@
+# Ruff configuration for MediaPlayout IA
+line-length = 120
+target-version = "py313"
+
+[lint]
+select = ["E", "F", "W", "I", "N"]
+ignore = [
+    "N802", # invalid-function-name (camelCase usado pela PyQt)
+    "N806", # non-lowercase-variable-in-function (camelCase)
+    "N815", # mixed-case-variable-in-class-scope (camelCase)
+    "E701", # multiple-statements-on-one-line-colon (formatação legada)
+    "E722", # bare-except (comum em blocos try/except genéricos do legat)
+    "E501", # line-too-long (muito comum em caminhos e URLs)
+    "W291", # trailing-whitespace (estético)
+    "W293", # blank-line-with-whitespace (estético)
+    "F401", # unused-import (frequente em arquivos de interface e placeholders)
+    "F841", # unused-variable (comum em código legado)
+    "F811", # redefined-while-unused (comum em mocks e testes)
+    "E402", # module-import-not-at-top-of-file (necessário em alguns scripts de patch)
+    "E702", # multiple-statements-on-one-line-semicolon (legado)
+    "E741", # ambiguous-variable-name (ex: 'l')
+    "N803", # invalid-argument-name (camelCase em argumentos)
+]
+
+# Excluir pastas que não devem ser analisadas
+exclude = [
+    ".git",
+    "__pycache__",
+    "build",
+    "dist",
+    "venv",
+    "src/ai",  # Antiga pasta (se ainda existir)
+]
+
+[format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
